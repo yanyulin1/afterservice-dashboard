@@ -1,0 +1,1459 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>上门全链路节点时效监控看板</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<style>
+  /* ================================================================
+   *  全局样式 — 深色企业级BI看板
+   * ================================================================ */
+  @import url('https://fonts.googleapis.com/css2?family=DIN+Alternate:wght@700&display=swap');
+
+  :root {
+    --bg-primary: #f5f6fa;
+    --bg-secondary: #ffffff;
+    --bg-card: #ffffff;
+    --bg-card-hover: #f8f9fc;
+    --border-color: #e2e5f0;
+    --text-primary: #1a1f36;
+    --text-secondary: #4a5568;
+    --text-muted: #8892a8;
+    --accent-orange: #FF6900;
+    --accent-blue: #3B82F6;
+    --accent-green: #10B981;
+    --accent-yellow: #F59E0B;
+    --accent-red: #EF4444;
+    --accent-purple: #8B5CF6;
+    --glow-orange: rgba(255,105,0,0.1);
+    --glow-blue: rgba(59,130,246,0.08);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    font-family: "PingFang SC","Microsoft YaHei","Helvetica Neue",sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    overflow-x: hidden;
+  }
+
+  /* ---- 滚动条 ---- */
+  ::-webkit-scrollbar { width:6px; height:6px; }
+  ::-webkit-scrollbar-track { background: #f0f1f5; }
+  ::-webkit-scrollbar-thumb { background: #c8cdd8; border-radius:3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #a0a8b8; }
+
+  /* ---- 数字字体 ---- */
+  .num { font-variant-numeric: tabular-nums; font-feature-settings:"tnum"; letter-spacing:-0.02em; }
+
+  /* ---- 卡片通用 ---- */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    transition: all 0.25s ease;
+  }
+  .card { box-shadow:0 1px 3px rgba(0,0,0,0.06); }
+  .card:hover { background: var(--bg-card-hover); border-color:#d0d5e2; }
+
+  /* ---- Tab按钮 ---- */
+  .tab-btn {
+    padding: 10px 22px;
+    font-size: 14px;
+    color: var(--text-secondary);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all .2s;
+    white-space: nowrap;
+  }
+  .tab-btn:hover { color: var(--text-primary); background: rgba(0,0,0,0.03); }
+  .tab-btn.active {
+    color: var(--accent-orange);
+    background: rgba(255,105,0,0.06);
+    border-color: rgba(255,105,0,0.25);
+    font-weight: 600;
+  }
+
+  /* ---- 筛选器 ---- */
+  .filter-select {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    outline: none;
+    cursor: pointer;
+    min-width: 100px;
+  }
+  .filter-select:focus { border-color: var(--accent-orange); }
+  .filter-label { font-size:12px; color:var(--text-muted); margin-bottom:2px; }
+
+  /* ---- KPI卡片 ---- */
+  .kpi-card {
+    position:relative;
+    padding:20px 24px;
+    overflow:hidden;
+  }
+  .kpi-card::before {
+    content:'';
+    position:absolute;
+    top:0; left:0; right:0;
+    height:3px;
+    border-radius:12px 12px 0 0;
+  }
+  .kpi-card.orange::before { background:linear-gradient(90deg,#FF6900,#FF8C38); }
+  .kpi-card.blue::before { background:linear-gradient(90deg,#3B82F6,#60A5FA); }
+  .kpi-card.red::before { background:linear-gradient(90deg,#EF4444,#F87171); }
+  .kpi-card.green::before { background:linear-gradient(90deg,#10B981,#34D399); }
+  .kpi-card.purple::before { background:linear-gradient(90deg,#8B5CF6,#A78BFA); }
+  .kpi-card.cyan::before { background:linear-gradient(90deg,#06B6D4,#22D3EE); }
+
+  .kpi-value { font-size:36px; font-weight:800; line-height:1.1; }
+  .kpi-trend { font-size:13px; display:inline-flex; align-items:center; gap:3px; padding:2px 8px; border-radius:20px; }
+  .kpi-trend.up-good { color:#059669; background:rgba(16,185,129,0.1); }
+  .kpi-trend.down-good { color:#059669; background:rgba(16,185,129,0.1); }
+  .kpi-trend.up-bad { color:#DC2626; background:rgba(239,68,68,0.08); }
+  .kpi-trend.down-bad { color:#DC2626; background:rgba(239,68,68,0.08); }
+
+  /* ---- 节点流程 ---- */
+  .node-flow {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:0;
+    padding:30px 20px;
+    flex-wrap: nowrap;
+  }
+  .flow-node {
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    min-width:80px;
+  }
+  .flow-node-circle {
+    width:56px; height:56px;
+    border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    font-size:13px; font-weight:600;
+    border:2px solid var(--border-color);
+    background:var(--bg-secondary);
+    transition:all .3s;
+  }
+  .flow-node-circle.bottleneck {
+    border-color:var(--accent-orange);
+    box-shadow:0 0 12px rgba(255,105,0,0.2);
+    background:rgba(255,105,0,0.06);
+  }
+  .flow-arrow {
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    min-width:80px;
+    position:relative;
+  }
+  .flow-arrow-line {
+    width:60px; height:2px;
+    background:var(--border-color);
+    position:relative;
+  }
+  .flow-arrow-line::after {
+    content:'';
+    position:absolute;
+    right:-4px; top:-4px;
+    border:5px solid transparent;
+    border-left:6px solid var(--border-color);
+  }
+  .flow-arrow-line.bottleneck { background:var(--accent-orange); }
+  .flow-arrow-line.bottleneck::after { border-left-color:var(--accent-orange); }
+  .flow-arrow-time {
+    font-size:11px;
+    color:var(--text-muted);
+    margin-top:6px;
+    text-align:center;
+  }
+  .flow-arrow-time.bottleneck { color:var(--accent-orange); font-weight:600; }
+
+  /* ---- 表格 ---- */
+  .data-table { width:100%; border-collapse:collapse; font-size:13px; }
+  .data-table th {
+    text-align:left;
+    padding:10px 12px;
+    color:var(--text-muted);
+    font-weight:500;
+    border-bottom:1px solid var(--border-color);
+    font-size:12px;
+    text-transform:uppercase;
+    letter-spacing:0.05em;
+  }
+  .data-table td {
+    padding:10px 12px;
+    border-bottom:1px solid #f0f1f5;
+    color:var(--text-secondary);
+  }
+  .data-table tr:hover td { background:#f8f9fc; color:var(--text-primary); }
+
+  .tag {
+    display:inline-block;
+    padding:2px 8px;
+    border-radius:4px;
+    font-size:11px;
+    font-weight:500;
+  }
+  .tag-orange { background:rgba(255,105,0,0.1); color:#D95700; }
+  .tag-red { background:rgba(239,68,68,0.1); color:#DC2626; }
+  .tag-yellow { background:rgba(245,158,11,0.1); color:#B45309; }
+  .tag-green { background:rgba(16,185,129,0.1); color:#059669; }
+  .tag-blue { background:rgba(59,130,246,0.1); color:#2563EB; }
+
+  /* ---- 页码 ---- */
+  .page-btn {
+    padding:4px 10px;
+    border:1px solid var(--border-color);
+    background:var(--bg-card);
+    color:var(--text-secondary);
+    border-radius:4px;
+    cursor:pointer;
+    font-size:12px;
+  }
+  .page-btn.active { background:var(--accent-orange); color:#fff; border-color:var(--accent-orange); }
+
+  /* ---- 动画 ---- */
+  @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+  .fade-in { animation:fadeIn .35s ease forwards; }
+
+  .tab-content { display:none; }
+  .tab-content.active { display:block; }
+  .explore-sub { display:none; }
+  .explore-sub.active { display:block; }
+</style>
+</head>
+<body>
+
+<!-- ================================================================
+     顶部导航栏
+     ================================================================ -->
+<header class="sticky top-0 z-50" style="background:rgba(255,255,255,0.95);border-bottom:1px solid var(--border-color);backdrop-filter:blur(12px);">
+  <div class="flex items-center justify-between px-6 py-3">
+    <div class="flex items-center gap-4">
+      <!-- Logo区域 -->
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background:linear-gradient(135deg,#FF6900,#FF8C38);">
+          <span class="text-white font-bold text-sm">Mi</span>
+        </div>
+        <div>
+          <h1 class="text-base font-bold" style="color:var(--text-primary);">上门全链路节点时效监控看板</h1>
+          <p class="text-xs" style="color:var(--text-muted);">售后服务时效分析平台</p>
+        </div>
+      </div>
+    </div>
+    <div class="flex items-center gap-4">
+      <span class="text-xs px-3 py-1 rounded-full" style="background:rgba(16,185,129,0.1);color:#059669;">
+        ● 数据已同步
+      </span>
+      <span class="text-xs" style="color:var(--text-muted);">更新时间：2025-07-31 10:00</span>
+    </div>
+  </div>
+</header>
+
+<!-- ================================================================
+     全局筛选器
+     ================================================================ -->
+<div style="background:var(--bg-secondary);border-bottom:1px solid var(--border-color);padding:12px 24px 14px;">
+  <!-- 筛选器网格 — 自适应均匀分布 -->
+  <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:10px 14px;align-items:end;">
+    <div>
+      <div class="filter-label">日期范围</div>
+      <div class="flex items-center gap-1">
+        <input type="date" value="2025-07-01" class="filter-select" style="width:100%;min-width:0;">
+        <span style="color:var(--text-muted);flex-shrink:0;">~</span>
+        <input type="date" value="2025-07-31" class="filter-select" style="width:100%;min-width:0;">
+      </div>
+    </div>
+    <div>
+      <div class="filter-label">分公司</div>
+      <select class="filter-select" style="width:100%;">
+        <option>全部</option><option>北京分公司</option><option>上海分公司</option><option>广州分公司</option><option>深圳分公司</option><option>成都分公司</option><option>武汉分公司</option><option>杭州分公司</option><option>南京分公司</option><option>哈尔滨分公司</option>
+      </select>
+    </div>
+    <div>
+      <div class="filter-label">服务类型</div>
+      <select class="filter-select" style="width:100%;">
+        <option>全部</option><option>维修</option><option>安装</option><option>送装</option><option>检测</option><option>换货</option><option>退货</option><option>配送</option>
+      </select>
+    </div>
+    <div>
+      <div class="filter-label">三级品类</div>
+      <select class="filter-select" style="width:100%;">
+        <option>全部</option><option>空调到家</option><option>冰箱</option><option>洗衣机</option><option>电视</option><option>小家电</option><option>净水器</option><option>扫地机器人</option>
+      </select>
+    </div>
+    <div>
+      <div class="filter-label">建单来源</div>
+      <select class="filter-select" style="width:100%;">
+        <option>全部</option><option>京东</option><option>天猫</option><option>小米商城</option><option>线下门店</option><option>400热线</option><option>其他</option>
+      </select>
+    </div>
+    <div>
+      <div class="filter-label">合作商</div>
+      <select class="filter-select" style="width:100%;">
+        <option>全部</option><option>日日顺</option><option>京东服务</option><option>达达快送</option><option>自营团队</option><option>第三方A</option><option>第三方B</option>
+      </select>
+    </div>
+    <div>
+      <div class="filter-label">机构ID</div>
+      <input type="text" placeholder="输入机构ID" class="filter-select" style="width:100%;">
+    </div>
+    <div>
+      <div class="filter-label">机构名称</div>
+      <input type="text" placeholder="输入机构名称" class="filter-select" style="width:100%;">
+    </div>
+    <div>
+      <div class="filter-label">服务子类型</div>
+      <select class="filter-select" style="width:100%;">
+        <option>全部</option><option>普通维修</option><option>返修</option><option>延保维修</option><option>首次安装</option><option>移机安装</option><option>拆机</option>
+      </select>
+    </div>
+    <div>
+      <div class="filter-label">服务方式</div>
+      <select class="filter-select" style="width:100%;">
+        <option>全部</option><option>上门服务</option><option>寄修</option><option>到店维修</option>
+      </select>
+    </div>
+    <div>
+      <div class="filter-label">服务子方式</div>
+      <select class="filter-select" style="width:100%;">
+        <option>全部</option><option>单人上门</option><option>双人上门</option><option>预约上门</option><option>即时上门</option>
+      </select>
+    </div>
+    <div>
+      <div class="filter-label">服务单状态</div>
+      <select class="filter-select" style="width:100%;">
+        <option>全部</option><option>待派单</option><option>待预约</option><option>待上门</option><option>服务中</option><option>待关单</option><option>业务完成</option><option>取消完成</option><option>不予受理</option>
+      </select>
+    </div>
+    <div>
+      <div class="filter-label">是否缺料</div>
+      <select class="filter-select" style="width:100%;">
+        <option>全部</option><option>是</option><option>否</option>
+      </select>
+    </div>
+    <div>
+      <div class="filter-label">是否特批</div>
+      <select class="filter-select" style="width:100%;">
+        <option>全部</option><option>是</option><option>否</option>
+      </select>
+    </div>
+  </div>
+  <!-- 操作按钮 -->
+  <div class="flex justify-end gap-2 mt-3">
+    <button class="filter-select flex items-center gap-1" style="color:var(--accent-orange);border-color:rgba(255,105,0,0.25);">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6M23 20v-6h-6"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>
+      重置
+    </button>
+    <button class="filter-select flex items-center gap-1" style="background:var(--accent-orange);color:#fff;border-color:var(--accent-orange);">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      查询
+    </button>
+  </div>
+</div>
+
+<!-- ================================================================
+     Tab导航
+     ================================================================ -->
+<div class="px-6 pt-4 pb-2 flex items-center gap-2" style="background:var(--bg-primary);">
+  <button class="tab-btn active" onclick="switchTab('overview',this)">📊 北极星总览</button>
+  <button class="tab-btn" onclick="switchTab('chain',this)">🔗 全链路节点分析</button>
+  <button class="tab-btn" onclick="switchTab('exception',this)">⚠️ 异常监控与漏斗</button>
+  <button class="tab-btn" onclick="switchTab('explore',this)">🔍 数据探索</button>
+</div>
+
+<!-- ================================================================
+     主内容区域
+     ================================================================ -->
+<main class="px-6 pb-8">
+
+<!-- ============================================================
+     Tab 1: 北极星总览
+     ============================================================ -->
+<div id="tab-overview" class="tab-content active">
+  <!-- ====== 1. KPI 指标卡（5个） ====== -->
+  <div class="grid grid-cols-5 gap-4 mt-4 fade-in">
+    <div class="card kpi-card orange">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-medium" style="color:var(--text-muted);">首约完工及时率</span>
+        <span class="kpi-trend up-good">↑ 2.3%</span>
+      </div>
+      <div class="kpi-value num" style="color:#E25800;font-size:32px;">72.8<span class="text-base">%</span></div>
+      <div class="text-xs mt-2" style="color:var(--text-muted);">环比 70.5% · 目标 85%</div>
+      <div id="spark1" style="height:28px;margin-top:6px;"></div>
+    </div>
+    <div class="card kpi-card blue">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-medium" style="color:var(--text-muted);">预约及时率</span>
+        <span class="kpi-trend up-good">↑ 1.8%</span>
+      </div>
+      <div class="kpi-value num" style="color:#2563EB;font-size:32px;">78.5<span class="text-base">%</span></div>
+      <div class="text-xs mt-2" style="color:var(--text-muted);">环比 76.7% · 2H内预约</div>
+      <div id="spark2" style="height:28px;margin-top:6px;"></div>
+    </div>
+    <div class="card kpi-card cyan" style="">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-medium" style="color:var(--text-muted);">签到及时率</span>
+        <span class="kpi-trend up-good">↑ 0.9%</span>
+      </div>
+      <div class="kpi-value num" style="color:#0891B2;font-size:32px;">85.2<span class="text-base">%</span></div>
+      <div class="text-xs mt-2" style="color:var(--text-muted);">环比 84.3% · 预约日前签到</div>
+      <div id="spark3" style="height:28px;margin-top:6px;"></div>
+    </div>
+    <div class="card kpi-card green">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-medium" style="color:var(--text-muted);">完工及时率</span>
+        <span class="kpi-trend up-good">↑ 1.5%</span>
+      </div>
+      <div class="kpi-value num" style="color:#059669;font-size:32px;">82.1<span class="text-base">%</span></div>
+      <div class="text-xs mt-2" style="color:var(--text-muted);">环比 80.6% · 当天完工</div>
+      <div id="spark4" style="height:28px;margin-top:6px;"></div>
+    </div>
+    <div class="card kpi-card purple">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-medium" style="color:var(--text-muted);">服务单均时长</span>
+        <span class="kpi-trend down-good">↓ 3.2h</span>
+      </div>
+      <div class="kpi-value num" style="color:#7C3AED;font-size:32px;">48.6<span class="text-base">h</span></div>
+      <div class="text-xs mt-2" style="color:var(--text-muted);">环比 51.8h</div>
+      <div id="spark5" style="height:28px;margin-top:6px;"></div>
+    </div>
+  </div>
+
+  <!-- ====== 2. 趋势图 ====== -->
+  <div class="grid grid-cols-2 gap-4 mt-4 fade-in" style="animation-delay:.1s">
+    <div class="card p-4">
+      <h3 class="text-sm font-semibold mb-1" style="color:var(--text-primary);">及时率趋势</h3>
+      <p class="text-xs mb-3" style="color:var(--text-muted);">首约完工及时率 / 预约及时率 / 签到及时率 / 完工及时率 · 2025年7月</p>
+      <div id="chart-timely-trend" style="height:300px;"></div>
+    </div>
+    <div class="card p-4">
+      <h3 class="text-sm font-semibold mb-1" style="color:var(--text-primary);">单均时长趋势</h3>
+      <p class="text-xs mb-3" style="color:var(--text-muted);">均值 / P50 / P90 · 2025年7月</p>
+      <div id="chart-duration-trend" style="height:300px;"></div>
+    </div>
+  </div>
+
+  <!-- ====== 3. 双漏斗：非京东 + 京东 ====== -->
+  <div class="grid grid-cols-2 gap-4 mt-4 fade-in" style="animation-delay:.15s">
+    <div class="card p-4">
+      <div class="flex items-center gap-2 mb-1">
+        <h3 class="text-sm font-semibold" style="color:var(--text-primary);">首约及时率拆分漏斗</h3>
+        <span class="tag tag-blue" style="font-size:11px;">非京东渠道</span>
+      </div>
+      <p class="text-xs mb-3" style="color:var(--text-muted);">总工单 → 预约及时 → 签到及时 → 完工及时</p>
+      <div id="chart-funnel-nonjd" style="height:300px;"></div>
+    </div>
+    <div class="card p-4">
+      <div class="flex items-center gap-2 mb-1">
+        <h3 class="text-sm font-semibold" style="color:var(--text-primary);">首约及时率拆分漏斗</h3>
+        <span class="tag tag-orange" style="font-size:11px;">京东渠道</span>
+      </div>
+      <p class="text-xs mb-3" style="color:var(--text-muted);">总工单 → 预约及时 → 时效打标</p>
+      <div id="chart-funnel-jd" style="height:300px;"></div>
+    </div>
+  </div>
+
+  <!-- ====== 4. 渠道趋势 + 服务类型趋势 ====== -->
+  <div class="grid grid-cols-2 gap-4 mt-4 fade-in" style="animation-delay:.2s">
+    <div class="card p-4">
+      <h3 class="text-sm font-semibold mb-1" style="color:var(--text-primary);">三级品类拆解</h3>
+      <p class="text-xs mb-3" style="color:var(--text-muted);">各品类首约完工及时率趋势 · 2025年7月 · Top10品类</p>
+      <div id="chart-category-trend" style="height:300px;"></div>
+    </div>
+    <div class="card p-4">
+      <h3 class="text-sm font-semibold mb-1" style="color:var(--text-primary);">服务类型趋势</h3>
+      <p class="text-xs mb-3" style="color:var(--text-muted);">各服务类型首约完工及时率 · 2025年7月</p>
+      <div id="chart-service-trend" style="height:300px;"></div>
+    </div>
+  </div>
+
+  <!-- ====== 5. 分公司排名（不变） ====== -->
+  <div class="card mt-4 p-4 fade-in" style="animation-delay:.25s">
+    <h3 class="text-sm font-semibold mb-1" style="color:var(--text-primary);">分公司及时率排名</h3>
+    <p class="text-xs mb-3" style="color:var(--text-muted);">按首约完工及时率降序 · 2025年7月</p>
+    <div id="chart-branch-rank" style="height:340px;"></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     Tab 2: 全链路节点分析
+     ============================================================ -->
+<div id="tab-chain" class="tab-content">
+
+  <!-- ====== 一次上门流程 ====== -->
+  <div class="card mt-4 fade-in">
+    <div class="p-4 pb-0 flex items-center gap-3">
+      <span class="tag tag-blue" style="font-size:13px;padding:4px 12px;">一次上门</span>
+      <div>
+        <h3 class="text-sm font-semibold" style="color:var(--text-primary);">一次上门全链路（占比 87.3%）</h3>
+        <p class="text-xs" style="color:var(--text-muted);">建单 → 关单 · 5个节点 · 橙色标记瓶颈</p>
+      </div>
+      <div class="ml-auto flex items-center gap-2">
+        <span class="text-xs px-2 py-1 rounded" style="background:rgba(59,130,246,0.1);color:#2563EB;">单均 41.8h</span>
+        <span class="text-xs px-2 py-1 rounded" style="background:rgba(16,185,129,0.1);color:#059669;">P50 32.6h</span>
+        <span class="text-xs px-2 py-1 rounded" style="background:rgba(255,105,0,0.1);color:#D95700;">P90 98.2h</span>
+      </div>
+    </div>
+    <div class="node-flow">
+      <div class="flow-node">
+        <div class="flow-node-circle">建单</div>
+      </div>
+      <div class="flow-arrow">
+        <div class="flow-arrow-line"></div>
+        <div class="flow-arrow-time">均值 2.3h</div>
+      </div>
+      <div class="flow-node">
+        <div class="flow-node-circle">首次<br>派单</div>
+      </div>
+      <div class="flow-arrow">
+        <div class="flow-arrow-line bottleneck"></div>
+        <div class="flow-arrow-time bottleneck">均值 18.2h ⚠️</div>
+      </div>
+      <div class="flow-node">
+        <div class="flow-node-circle bottleneck">首次<br>预约</div>
+      </div>
+      <div class="flow-arrow">
+        <div class="flow-arrow-line"></div>
+        <div class="flow-arrow-time">均值 24.5h</div>
+      </div>
+      <div class="flow-node">
+        <div class="flow-node-circle" style="border-color:#8B5CF6;background:rgba(139,92,246,0.06);border-style:dashed;">用户预期<br>上门</div>
+      </div>
+      <div class="flow-arrow">
+        <div class="flow-arrow-line" style="background:#DC2626;"></div>
+        <div class="flow-arrow-time" style="color:#DC2626;font-weight:600;">偏差 +8.3h</div>
+      </div>
+      <div class="flow-node">
+        <div class="flow-node-circle">实际<br>上门</div>
+      </div>
+      <div class="flow-arrow">
+        <div class="flow-arrow-line"></div>
+        <div class="flow-arrow-time">均值 1.8h</div>
+      </div>
+      <div class="flow-node">
+        <div class="flow-node-circle">完工</div>
+      </div>
+      <div class="flow-arrow">
+        <div class="flow-arrow-line"></div>
+        <div class="flow-arrow-time">均值 3.2h</div>
+      </div>
+      <div class="flow-node">
+        <div class="flow-node-circle">关单</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====== 二次上门流程 ====== -->
+  <div class="card mt-4 fade-in" style="animation-delay:.05s">
+    <div class="p-4 pb-0 flex items-center gap-3">
+      <span class="tag tag-orange" style="font-size:13px;padding:4px 12px;">二次上门</span>
+      <div>
+        <h3 class="text-sm font-semibold" style="color:var(--text-primary);">二次上门全链路（占比 12.7%）</h3>
+        <p class="text-xs" style="color:var(--text-muted);">建单 → 关单 · 9个节点 · 多出4个二次环节 · 总耗时显著增加</p>
+      </div>
+      <div class="ml-auto flex items-center gap-2 flex-wrap justify-end">
+        <span class="text-xs px-2 py-1 rounded" style="background:rgba(239,68,68,0.08);color:#DC2626;">单均 86.4h</span>
+        <span class="text-xs px-2 py-1 rounded" style="background:rgba(245,158,11,0.1);color:#B45309;">P50 72.1h</span>
+        <span class="text-xs px-2 py-1 rounded" style="background:rgba(239,68,68,0.1);color:#DC2626;">P90 132.8h</span>
+      </div>
+    </div>
+    <!-- 第一行：建单→首次预约→用户预期一次上门→实际一次上门→一次完工 -->
+    <div class="node-flow" style="padding:24px 20px 6px;justify-content:center;">
+      <div class="flow-node" style="min-width:72px;">
+        <div class="flow-node-circle" style="width:52px;height:52px;font-size:11px;">建单</div>
+      </div>
+      <div class="flow-arrow" style="min-width:90px;">
+        <div class="flow-arrow-line" style="width:70px;"></div>
+        <div class="flow-arrow-time">2.3h</div>
+      </div>
+      <div class="flow-node" style="min-width:72px;">
+        <div class="flow-node-circle" style="width:52px;height:52px;font-size:10px;">首次<br>派单</div>
+      </div>
+      <div class="flow-arrow" style="min-width:90px;">
+        <div class="flow-arrow-line" style="width:70px;"></div>
+        <div class="flow-arrow-time">18.2h</div>
+      </div>
+      <div class="flow-node" style="min-width:72px;">
+        <div class="flow-node-circle" style="width:52px;height:52px;font-size:10px;">首次<br>预约</div>
+      </div>
+      <div class="flow-arrow" style="min-width:90px;">
+        <div class="flow-arrow-line" style="width:70px;"></div>
+        <div class="flow-arrow-time">24.5h</div>
+      </div>
+      <div class="flow-node" style="min-width:72px;">
+        <div class="flow-node-circle" style="width:52px;height:52px;font-size:9px;border-color:#8B5CF6;background:rgba(139,92,246,0.06);border-style:dashed;">预期一次<br>上门</div>
+      </div>
+      <div class="flow-arrow" style="min-width:100px;">
+        <div class="flow-arrow-line" style="width:76px;background:#DC2626;"></div>
+        <div class="flow-arrow-time" style="color:#DC2626;font-weight:600;">偏差 +10.7h</div>
+      </div>
+      <div class="flow-node" style="min-width:72px;">
+        <div class="flow-node-circle" style="width:52px;height:52px;font-size:10px;">实际一次<br>上门</div>
+      </div>
+      <div class="flow-arrow" style="min-width:90px;">
+        <div class="flow-arrow-line" style="width:70px;"></div>
+        <div class="flow-arrow-time">1.8h</div>
+      </div>
+      <div class="flow-node" style="min-width:72px;">
+        <div class="flow-node-circle" style="width:52px;height:52px;font-size:10px;border-color:#F59E0B;background:rgba(245,158,11,0.08);">一次<br>完工</div>
+      </div>
+    </div>
+    <!-- 第二行：一次完工→二次首约→用户预期二次上门→实际二次上门→二次完工→关单 -->
+    <div class="node-flow" style="padding:6px 20px 24px;justify-content:center;">
+      <div class="flow-node" style="min-width:72px;">
+        <div class="flow-node-circle" style="width:52px;height:52px;font-size:10px;border-color:#F59E0B;background:rgba(245,158,11,0.08);">一次<br>完工</div>
+      </div>
+      <div class="flow-arrow" style="min-width:100px;">
+        <div class="flow-arrow-line bottleneck" style="width:76px;"></div>
+        <div class="flow-arrow-time bottleneck">22.5h ⚠️</div>
+      </div>
+      <div class="flow-node" style="min-width:72px;">
+        <div class="flow-node-circle bottleneck" style="width:52px;height:52px;font-size:10px;">二次<br>首约</div>
+      </div>
+      <div class="flow-arrow" style="min-width:90px;">
+        <div class="flow-arrow-line" style="width:70px;"></div>
+        <div class="flow-arrow-time">18.6h</div>
+      </div>
+      <div class="flow-node" style="min-width:72px;">
+        <div class="flow-node-circle" style="width:52px;height:52px;font-size:9px;border-color:#8B5CF6;background:rgba(139,92,246,0.06);border-style:dashed;">预期二次<br>上门</div>
+      </div>
+      <div class="flow-arrow" style="min-width:100px;">
+        <div class="flow-arrow-line" style="width:76px;background:#DC2626;"></div>
+        <div class="flow-arrow-time" style="color:#DC2626;font-weight:600;">偏差 +9.8h</div>
+      </div>
+      <div class="flow-node" style="min-width:72px;">
+        <div class="flow-node-circle" style="width:52px;height:52px;font-size:10px;border-color:#EF4444;background:rgba(239,68,68,0.08);">实际二次<br>上门</div>
+      </div>
+      <div class="flow-arrow" style="min-width:90px;">
+        <div class="flow-arrow-line" style="width:70px;"></div>
+        <div class="flow-arrow-time">2.1h</div>
+      </div>
+      <div class="flow-node" style="min-width:72px;">
+        <div class="flow-node-circle" style="width:52px;height:52px;font-size:10px;border-color:#EF4444;background:rgba(239,68,68,0.08);">二次<br>完工</div>
+      </div>
+      <div class="flow-arrow" style="min-width:90px;">
+        <div class="flow-arrow-line" style="width:70px;"></div>
+        <div class="flow-arrow-time">4.8h</div>
+      </div>
+      <div class="flow-node" style="min-width:72px;">
+        <div class="flow-node-circle" style="width:52px;height:52px;font-size:11px;">关单</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====== 两类对比耗时分布 ====== -->
+  <div class="grid grid-cols-2 gap-4 mt-4 fade-in" style="animation-delay:.1s">
+    <div class="card p-4">
+      <h3 class="text-sm font-semibold mb-1" style="color:var(--text-primary);">一次上门 · 各节点耗时</h3>
+      <p class="text-xs mb-3" style="color:var(--text-muted);">均值 / P50 / P90（小时）· 5个环节</p>
+      <div id="chart-node-dist-once" style="height:340px;"></div>
+    </div>
+    <div class="card p-4">
+      <h3 class="text-sm font-semibold mb-1" style="color:var(--text-primary);">二次上门 · 各节点耗时</h3>
+      <p class="text-xs mb-3" style="color:var(--text-muted);">均值 / P50 / P90（小时）· 9个环节</p>
+      <div id="chart-node-dist-twice" style="height:340px;"></div>
+    </div>
+  </div>
+
+  <!-- ====== 双热力图：一次上门 + 二次上门 ====== -->
+  <div class="grid grid-cols-2 gap-4 mt-4 fade-in" style="animation-delay:.15s">
+    <div class="card p-4">
+      <div class="flex items-center gap-2 mb-1">
+        <h3 class="text-sm font-semibold" style="color:var(--text-primary);">服务类型 × 节点 耗时热力图</h3>
+        <span class="tag tag-blue" style="font-size:11px;">一次上门</span>
+      </div>
+      <p class="text-xs mb-3" style="color:var(--text-muted);">颜色越深 = 均值耗时越长（小时）</p>
+      <div id="chart-heatmap-once" style="height:340px;"></div>
+    </div>
+    <div class="card p-4">
+      <div class="flex items-center gap-2 mb-1">
+        <h3 class="text-sm font-semibold" style="color:var(--text-primary);">服务类型 × 节点 耗时热力图</h3>
+        <span class="tag tag-orange" style="font-size:11px;">二次上门</span>
+      </div>
+      <p class="text-xs mb-3" style="color:var(--text-muted);">含二次环节 · 颜色越深 = 均值耗时越长（小时）</p>
+      <div id="chart-heatmap-twice" style="height:340px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     Tab 3: 异常监控与漏斗
+     ============================================================ -->
+<div id="tab-exception" class="tab-content">
+
+  <!-- ====== 三维度异常指标卡 ====== -->
+  <div class="grid grid-cols-3 gap-4 mt-4 fade-in">
+    <!-- 改派维度 -->
+    <div class="card p-5" style="border-top:3px solid #EF4444;">
+      <div class="flex items-center gap-2 mb-4">
+        <span class="tag tag-red" style="font-size:12px;padding:3px 10px;">改派</span>
+        <span class="text-xs" style="color:var(--text-muted);">派单异常</span>
+      </div>
+      <div class="flex items-start justify-between">
+        <div>
+          <div class="text-xs" style="color:var(--text-muted);">改派率</div>
+          <div class="text-3xl font-bold num mt-1" style="color:#DC2626;">44.3%</div>
+        </div>
+        <div>
+          <div class="text-xs" style="color:var(--text-muted);">改派时长</div>
+          <div class="text-3xl font-bold num mt-1" style="color:#DC2626;">18.5<span class="text-base">h</span></div>
+        </div>
+        <div>
+          <div class="text-xs" style="color:var(--text-muted);">单均改派次数</div>
+          <div class="text-3xl font-bold num mt-1" style="color:#DC2626;">1.8<span class="text-base">次</span></div>
+        </div>
+      </div>
+      <div class="mt-3 text-xs" style="color:var(--text-muted);">改派时长 = 首次派单 → 末次改派 · 换货改派率最高达59%</div>
+      <div id="spark-reassign" style="height:36px;margin-top:8px;"></div>
+    </div>
+    <!-- 预约维度 -->
+    <div class="card p-5" style="border-top:3px solid #3B82F6;">
+      <div class="flex items-center gap-2 mb-4">
+        <span class="tag tag-blue" style="font-size:12px;padding:3px 10px;">预约</span>
+        <span class="text-xs" style="color:var(--text-muted);">预约异常</span>
+      </div>
+      <div class="flex items-start justify-between">
+        <div>
+          <div class="text-xs" style="color:var(--text-muted);">单均预约次数</div>
+          <div class="text-3xl font-bold num mt-1" style="color:#2563EB;">2.3<span class="text-base">次</span></div>
+        </div>
+        <div>
+          <div class="text-xs" style="color:var(--text-muted);">改约时长</div>
+          <div class="text-3xl font-bold num mt-1" style="color:#2563EB;">6.8<span class="text-base">h</span></div>
+        </div>
+        <div style="visibility:hidden;">
+          <div class="text-xs">占位</div>
+          <div class="text-3xl font-bold num mt-1">-</div>
+        </div>
+      </div>
+      <div class="mt-3 text-xs" style="color:var(--text-muted);">改约时长 = 首次预约 → 末次预约 · 多次改约延长总时效</div>
+      <div id="spark-appoint" style="height:36px;margin-top:8px;"></div>
+    </div>
+    <!-- 多次上门维度 -->
+    <div class="card p-5" style="border-top:3px solid #F59E0B;">
+      <div class="flex items-center gap-2 mb-4">
+        <span class="tag tag-yellow" style="font-size:12px;padding:3px 10px;">多次上门</span>
+        <span class="text-xs" style="color:var(--text-muted);">重复上门</span>
+      </div>
+      <div class="flex items-start justify-between">
+        <div>
+          <div class="text-xs" style="color:var(--text-muted);">多次上门率</div>
+          <div class="text-3xl font-bold num mt-1" style="color:#B45309;">12.7%</div>
+        </div>
+        <div>
+          <div class="text-xs" style="color:var(--text-muted);">单均上门次数</div>
+          <div class="text-3xl font-bold num mt-1" style="color:#B45309;">2.1<span class="text-base">次</span></div>
+        </div>
+        <div style="visibility:hidden;">
+          <div class="text-xs">占位</div>
+          <div class="text-3xl font-bold num mt-1">-</div>
+        </div>
+      </div>
+      <div class="mt-3 text-xs" style="color:var(--text-muted);">多次上门P90=132.8h vs 一次上门P90=122.2h · 额外耗时+10.6h</div>
+      <div id="spark-multi" style="height:36px;margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <!-- ====== 趋势图：三维度趋势 ====== -->
+  <div class="grid grid-cols-3 gap-4 mt-4 fade-in" style="animation-delay:.1s">
+    <div class="card p-4">
+      <h3 class="text-sm font-semibold mb-1" style="color:var(--text-primary);">改派率趋势</h3>
+      <p class="text-xs mb-3" style="color:var(--text-muted);">改派率 & 单均改派次数 · 2025年7月</p>
+      <div id="chart-reassign-trend" style="height:280px;"></div>
+    </div>
+    <div class="card p-4">
+      <h3 class="text-sm font-semibold mb-1" style="color:var(--text-primary);">预约异常趋势</h3>
+      <p class="text-xs mb-3" style="color:var(--text-muted);">单均预约次数 & 改约时长 · 2025年7月</p>
+      <div id="chart-appoint-trend" style="height:280px;"></div>
+    </div>
+    <div class="card p-4">
+      <h3 class="text-sm font-semibold mb-1" style="color:var(--text-primary);">多次上门趋势</h3>
+      <p class="text-xs mb-3" style="color:var(--text-muted);">多次上门率 & 单均上门次数 · 2025年7月</p>
+      <div id="chart-multi-trend" style="height:280px;"></div>
+    </div>
+  </div>
+
+  <!-- ====== 排行榜：改派Top10 + 均单改派次数分层 ====== -->
+  <div class="grid grid-cols-2 gap-4 mt-4 fade-in" style="animation-delay:.15s">
+    <div class="card p-4">
+      <h3 class="text-sm font-semibold mb-1" style="color:var(--text-primary);">改派率 Top10 网点</h3>
+      <p class="text-xs mb-3" style="color:var(--text-muted);">红色标记 > 50%</p>
+      <div id="chart-reassign-top" style="height:340px;"></div>
+    </div>
+    <div class="card p-4">
+      <h3 class="text-sm font-semibold mb-1" style="color:var(--text-primary);">均单改派次数分层</h3>
+      <p class="text-xs mb-3" style="color:var(--text-muted);">按改派次数区间统计工单占比</p>
+      <div id="chart-reassign-layer" style="height:340px;"></div>
+    </div>
+  </div>
+
+  <!-- ====== 异常工单明细 ====== -->
+  <div class="card mt-4 p-4 fade-in" style="animation-delay:.2s">
+    <h3 class="text-sm font-semibold mb-3" style="color:var(--text-primary);">异常工单明细</h3>
+    <div style="overflow-x:auto;">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>工单号</th><th>服务类型</th><th>分公司</th><th>异常类型</th><th>改派次数</th><th>预约次数</th><th>上门次数</th><th>已耗时</th>
+          </tr>
+        </thead>
+        <tbody id="exception-table-body"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     Tab 4: 数据探索
+     ============================================================ -->
+<div id="tab-explore" class="tab-content">
+
+  <!-- ====== 1. 分公司粒度 ====== -->
+  <div class="card mt-4 p-4 fade-in">
+    <div class="flex items-center justify-between mb-3">
+      <div>
+        <h3 class="text-sm font-semibold" style="color:var(--text-primary);">🏢 分公司粒度汇总</h3>
+        <p class="text-xs" style="color:var(--text-muted);">13项核心指标 · 点击表头排序</p>
+      </div>
+      <button class="filter-select flex items-center gap-1" style="color:var(--accent-green);border-color:rgba(16,185,129,0.3);">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        导出
+      </button>
+    </div>
+    <div style="overflow-x:auto;">
+      <table class="data-table" id="table-branch"><thead><tr id="th-branch"></tr></thead><tbody id="tb-branch"></tbody></table>
+    </div>
+  </div>
+
+  <!-- ====== 2. 机构粒度 ====== -->
+  <div class="card mt-4 p-4 fade-in" style="animation-delay:.05s">
+    <div class="flex items-center justify-between mb-3">
+      <div>
+        <h3 class="text-sm font-semibold" style="color:var(--text-primary);">🏠 机构粒度汇总</h3>
+        <p class="text-xs" style="color:var(--text-muted);">按服务网点/机构聚合 · 含所属分公司</p>
+      </div>
+      <button class="filter-select flex items-center gap-1" style="color:var(--accent-green);border-color:rgba(16,185,129,0.3);">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        导出
+      </button>
+    </div>
+    <div style="overflow-x:auto;">
+      <table class="data-table" id="table-org"><thead><tr id="th-org"></tr></thead><tbody id="tb-org"></tbody></table>
+    </div>
+  </div>
+
+  <!-- ====== 3. 合作商粒度 ====== -->
+  <div class="card mt-4 p-4 fade-in" style="animation-delay:.1s">
+    <div class="flex items-center justify-between mb-3">
+      <div>
+        <h3 class="text-sm font-semibold" style="color:var(--text-primary);">🤝 合作商粒度汇总</h3>
+        <p class="text-xs" style="color:var(--text-muted);">按合作商/服务商聚合</p>
+      </div>
+      <button class="filter-select flex items-center gap-1" style="color:var(--accent-green);border-color:rgba(16,185,129,0.3);">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        导出
+      </button>
+    </div>
+    <div style="overflow-x:auto;">
+      <table class="data-table" id="table-partner"><thead><tr id="th-partner"></tr></thead><tbody id="tb-partner"></tbody></table>
+    </div>
+  </div>
+
+  <!-- ====== 4. 工单明细 ====== -->
+  <div class="card mt-4 p-4 fade-in" style="animation-delay:.15s">
+    <div class="flex items-center justify-between mb-3">
+      <div>
+        <h3 class="text-sm font-semibold" style="color:var(--text-primary);">📋 工单明细</h3>
+        <p class="text-xs" style="color:var(--text-muted);">共 849 条 · 全量指标</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <input type="text" placeholder="搜索工单号..." class="filter-select" style="width:150px;">
+        <button class="filter-select flex items-center gap-1" style="color:var(--accent-green);border-color:rgba(16,185,129,0.3);">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          导出Excel
+        </button>
+      </div>
+    </div>
+    <div style="overflow-x:auto;">
+      <table class="data-table"><thead><tr id="th-detail"></tr></thead><tbody id="tb-detail"></tbody></table>
+    </div>
+    <div class="flex items-center justify-between mt-4">
+      <span class="text-xs" style="color:var(--text-muted);">显示 1-10 / 共 849 条</span>
+      <div class="flex gap-1">
+        <button class="page-btn active">1</button><button class="page-btn">2</button><button class="page-btn">3</button><button class="page-btn">...</button><button class="page-btn">85</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<!-- ================================================================
+     脚本区域
+     ================================================================ -->
+<script>
+/* ================================================================
+ *  配置 & 工具函数
+ * ================================================================ */
+const COLORS = {
+  orange:'#FF6900', blue:'#3B82F6', green:'#10B981',
+  yellow:'#F59E0B', red:'#EF4444', purple:'#8B5CF6',
+  cyan:'#06B6D4', pink:'#EC4899'
+};
+const TEXT_SEC = '#6b7280';
+const GRID = { top:40, right:20, bottom:30, left:50 };
+
+function chartInit(id) {
+  const el = document.getElementById(id);
+  if (!el) return null;
+  return echarts.init(el, null, { renderer:'canvas' });
+}
+
+/* 生成7月日期 */
+function julyDates() {
+  const d = [];
+  for (let i=1;i<=31;i++) d.push('07-'+(i<10?'0'+i:i));
+  return d;
+}
+
+/* 带噪声生成趋势 */
+function noisyTrend(base, amplitude, count, seed) {
+  const r = []; let s = seed||42;
+  for(let i=0;i<count;i++){
+    s = (s*16807)%2147483647;
+    const noise = ((s/2147483647)-0.5)*amplitude;
+    // 周末略降
+    const dayOfWeek = (i+2)%7;
+    const weekendDip = (dayOfWeek>=5)?-amplitude*0.3:0;
+    r.push(Math.round((base+noise+weekendDip)*10)/10);
+  }
+  return r;
+}
+
+const dates = julyDates();
+
+/* ================================================================
+ *  Tab 切换
+ * ================================================================ */
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-content').forEach(el=>el.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(el=>el.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  btn.classList.add('active');
+  // 延迟resize让图表重新适配
+  setTimeout(()=>window.dispatchEvent(new Event('resize')),50);
+  // 懒加载图表
+  if(name==='chain' && !window._chainInit) { initChainCharts(); window._chainInit=true; }
+  if(name==='exception' && !window._excInit) { initExceptionCharts(); window._excInit=true; }
+  if(name==='explore' && !window._expInit) { initExploreData(); window._expInit=true; }
+}
+
+/* ================================================================
+ *  Tab 1: 北极星总览 — 图表初始化
+ * ================================================================ */
+function initOverviewCharts() {
+  const TT = {trigger:'axis',backgroundColor:'#fff',borderColor:'#e2e5f0',textStyle:{color:'#1a1f36',fontSize:12},extraCssText:'box-shadow:0 4px 12px rgba(0,0,0,0.1);'};
+  const TTi = {trigger:'item',backgroundColor:'#fff',borderColor:'#e2e5f0',textStyle:{color:'#1a1f36',fontSize:12},extraCssText:'box-shadow:0 4px 12px rgba(0,0,0,0.1);'};
+
+  /* ---- Sparklines (5个) ---- */
+  const sparkOpt = (data, color) => ({
+    grid:{top:2,right:2,bottom:2,left:2},
+    xAxis:{show:false,data:dates.slice(0,15)},
+    yAxis:{show:false},
+    series:[{type:'line',data:data,smooth:true,symbol:'none',lineStyle:{width:1.5,color},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:color.replace(')',',0.15)')},{offset:1,color:'transparent'}])}}]
+  });
+  chartInit('spark1')?.setOption(sparkOpt(noisyTrend(72,5,15,1),'rgba(255,105,0'));
+  chartInit('spark2')?.setOption(sparkOpt(noisyTrend(78,4,15,2),'rgba(59,130,246'));
+  chartInit('spark3')?.setOption(sparkOpt(noisyTrend(85,3,15,3),'rgba(6,182,212'));
+  chartInit('spark4')?.setOption(sparkOpt(noisyTrend(82,3,15,4),'rgba(16,185,129'));
+  chartInit('spark5')?.setOption(sparkOpt(noisyTrend(49,4,15,5),'rgba(139,92,246'));
+
+  /* ---- 及时率趋势（四线） ---- */
+  const c1 = chartInit('chart-timely-trend');
+  c1?.setOption({
+    tooltip:TT,
+    legend:{data:['首约完工及时率','预约及时率','签到及时率','完工及时率','目标线'],textStyle:{color:TEXT_SEC,fontSize:11},top:5,right:10},
+    grid:{...GRID,top:35},
+    xAxis:{type:'category',data:dates,axisLine:{lineStyle:{color:'#e2e5f0'}},axisLabel:{color:TEXT_SEC,fontSize:11}},
+    yAxis:{type:'value',min:50,max:100,axisLabel:{color:TEXT_SEC,formatter:'{value}%',fontSize:11},splitLine:{lineStyle:{color:'#f0f1f5'}}},
+    series:[
+      {name:'首约完工及时率',type:'line',data:noisyTrend(72.8,5,31,10),smooth:true,symbol:'circle',symbolSize:3,lineStyle:{width:2.5,color:COLORS.orange},itemStyle:{color:COLORS.orange},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(255,105,0,0.08)'},{offset:1,color:'transparent'}])}},
+      {name:'预约及时率',type:'line',data:noisyTrend(78.5,4,31,20),smooth:true,symbol:'circle',symbolSize:3,lineStyle:{width:2,color:COLORS.blue},itemStyle:{color:COLORS.blue}},
+      {name:'签到及时率',type:'line',data:noisyTrend(85.2,3,31,22),smooth:true,symbol:'circle',symbolSize:3,lineStyle:{width:2,color:COLORS.cyan},itemStyle:{color:COLORS.cyan}},
+      {name:'完工及时率',type:'line',data:noisyTrend(82.1,4,31,21),smooth:true,symbol:'circle',symbolSize:3,lineStyle:{width:2,color:COLORS.green},itemStyle:{color:COLORS.green}},
+      {name:'目标线',type:'line',data:Array(31).fill(85),lineStyle:{width:1.5,type:'dashed',color:COLORS.red},symbol:'none',itemStyle:{color:COLORS.red}}
+    ]
+  });
+
+  /* ---- 单均时长趋势（不变） ---- */
+  const c2 = chartInit('chart-duration-trend');
+  c2?.setOption({
+    tooltip:TT,
+    legend:{data:['均值','P50','P90'],textStyle:{color:TEXT_SEC,fontSize:11},top:5,right:10},
+    grid:{...GRID,top:35},
+    xAxis:{type:'category',data:dates,axisLine:{lineStyle:{color:'#e2e5f0'}},axisLabel:{color:TEXT_SEC,fontSize:11}},
+    yAxis:{type:'value',axisLabel:{color:TEXT_SEC,formatter:'{value}h',fontSize:11},splitLine:{lineStyle:{color:'#f0f1f5'}}},
+    series:[
+      {name:'均值',type:'line',data:noisyTrend(48.6,6,31,30),smooth:true,lineStyle:{width:2.5,color:COLORS.blue},itemStyle:{color:COLORS.blue},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(59,130,246,0.08)'},{offset:1,color:'transparent'}])}},
+      {name:'P50',type:'line',data:noisyTrend(38.2,5,31,31),smooth:true,lineStyle:{width:2,color:COLORS.green},itemStyle:{color:COLORS.green}},
+      {name:'P90',type:'line',data:noisyTrend(98.5,12,31,32),smooth:true,lineStyle:{width:2,color:COLORS.orange},itemStyle:{color:COLORS.orange}}
+    ]
+  });
+
+  /* ---- 非京东渠道漏斗 ---- */
+  const cf1 = chartInit('chart-funnel-nonjd');
+  cf1?.setOption({
+    tooltip:{...TTi,formatter:p=>`${p.name}<br/>数量：${p.value}<br/>占比：${p.data.ratio}`},
+    series:[{
+      type:'funnel',left:'8%',right:'8%',top:5,bottom:5,width:'84%',min:350,max:680,minSize:'30%',maxSize:'100%',gap:3,sort:'descending',
+      label:{show:true,position:'inside',formatter:p=>`${p.name}\n${p.value}单 (${p.data.ratio})`,fontSize:12,color:'#fff',lineHeight:18},
+      labelLine:{show:false},
+      itemStyle:{borderColor:'#fff',borderWidth:2},
+      data:[
+        {value:680,name:'总工单数',ratio:'100%',itemStyle:{color:COLORS.blue}},
+        {value:510,name:'预约及时数',ratio:'75.0%',itemStyle:{color:COLORS.cyan}},
+        {value:558,name:'签到及时数',ratio:'82.1%',itemStyle:{color:COLORS.green}},
+        {value:462,name:'完工及时数',ratio:'67.9%',itemStyle:{color:COLORS.orange}}
+      ]
+    }]
+  });
+
+  /* ---- 京东渠道漏斗 ---- */
+  const cf2 = chartInit('chart-funnel-jd');
+  cf2?.setOption({
+    tooltip:{...TTi,formatter:p=>`${p.name}<br/>数量：${p.value}<br/>占比：${p.data.ratio}`},
+    series:[{
+      type:'funnel',left:'8%',right:'8%',top:5,bottom:5,width:'84%',min:100,max:169,minSize:'40%',maxSize:'100%',gap:3,sort:'descending',
+      label:{show:true,position:'inside',formatter:p=>`${p.name}\n${p.value}单 (${p.data.ratio})`,fontSize:12,color:'#fff',lineHeight:18},
+      labelLine:{show:false},
+      itemStyle:{borderColor:'#fff',borderWidth:2},
+      data:[
+        {value:169,name:'总工单数',ratio:'100%',itemStyle:{color:COLORS.orange}},
+        {value:144,name:'预约及时数',ratio:'85.2%',itemStyle:{color:COLORS.yellow}},
+        {value:136,name:'时效打标数',ratio:'80.5%',itemStyle:{color:COLORS.green}}
+      ]
+    }]
+  });
+
+  /* ---- 三级品类拆解 · 首约完工及时率趋势 ---- */
+  const catNames = ['空调到家','冰箱','洗衣机','电视','净水器','扫地机器人','空气净化器','热水器','油烟机','微波炉'];
+  const catBases = [74.5,76.8,72.1,68.3,70.2,65.8,71.6,78.2,66.5,73.4];
+  const catColors = [COLORS.orange,COLORS.blue,COLORS.green,COLORS.cyan,COLORS.purple,COLORS.pink,COLORS.yellow,COLORS.red,'#6366F1','#84CC16'];
+  const catChart = chartInit('chart-category-trend');
+  catChart?.setOption({
+    tooltip:TT,
+    legend:{data:catNames,textStyle:{color:TEXT_SEC,fontSize:10},top:0,right:10,type:'scroll',pageTextStyle:{color:TEXT_SEC}},
+    grid:{top:30,right:20,bottom:30,left:50},
+    xAxis:{type:'category',data:dates,axisLine:{lineStyle:{color:'#e2e5f0'}},axisLabel:{color:TEXT_SEC,fontSize:11}},
+    yAxis:{type:'value',min:40,max:100,axisLabel:{color:TEXT_SEC,formatter:'{value}%',fontSize:11},splitLine:{lineStyle:{color:'#f0f1f5'}}},
+    series:catNames.map((n,i)=>({
+      name:n,type:'line',data:noisyTrend(catBases[i],5,31,80+i),smooth:true,symbol:'none',lineStyle:{width:1.8,color:catColors[i]},itemStyle:{color:catColors[i]}
+    }))
+  });
+
+  /* ---- 服务类型 · 及时率趋势 ---- */
+  const cs = chartInit('chart-service-trend');
+  const svcColors = [COLORS.orange,COLORS.blue,COLORS.green,COLORS.cyan,COLORS.purple,COLORS.pink];
+  const svcNames = ['维修','安装','送装','检测','换货','退货'];
+  const svcBases = [76.2,68.5,71.3,65.8,58.2,62.4];
+  cs?.setOption({
+    tooltip:TT,
+    legend:{data:svcNames,textStyle:{color:TEXT_SEC,fontSize:11},top:5,right:10},
+    grid:{...GRID,top:35},
+    xAxis:{type:'category',data:dates,axisLine:{lineStyle:{color:'#e2e5f0'}},axisLabel:{color:TEXT_SEC,fontSize:11}},
+    yAxis:{type:'value',min:30,max:100,axisLabel:{color:TEXT_SEC,formatter:'{value}%',fontSize:11},splitLine:{lineStyle:{color:'#f0f1f5'}}},
+    series:svcNames.map((n,i)=>({
+      name:n,type:'line',data:noisyTrend(svcBases[i],5,31,70+i),smooth:true,symbol:'circle',symbolSize:2,lineStyle:{width:1.8,color:svcColors[i]},itemStyle:{color:svcColors[i]}
+    }))
+  });
+
+  /* ---- 分公司排名（不变） ---- */
+  const branches = ['京东渠道','北京分公司','上海分公司','成都分公司','广州分公司','深圳分公司','武汉分公司','杭州分公司','南京分公司','黑龙江分公司'];
+  const branchRates = [80.3,78.2,75.1,73.6,71.8,70.5,68.9,65.2,58.4,22.2];
+  const c3 = chartInit('chart-branch-rank');
+  c3?.setOption({
+    tooltip:{...TT,formatter:p=>p[0].name+'<br/>及时率：<b>'+p[0].value+'%</b>'},
+    grid:{top:10,right:60,bottom:20,left:100},
+    xAxis:{type:'value',max:100,axisLabel:{color:TEXT_SEC,formatter:'{value}%',fontSize:11},splitLine:{lineStyle:{color:'#f0f1f5'}}},
+    yAxis:{type:'category',data:branches.reverse(),axisLabel:{color:TEXT_SEC,fontSize:12},axisLine:{lineStyle:{color:'#e2e5f0'}}},
+    series:[{
+      type:'bar',data:branchRates.reverse().map(v=>({
+        value:v,
+        itemStyle:{color:v>=75?COLORS.green:v>=60?COLORS.yellow:COLORS.red},
+        label:{show:true,position:'right',formatter:v+'%',color:v>=75?'#059669':v>=60?'#B45309':'#DC2626',fontSize:12,fontWeight:600}
+      })),
+      barWidth:16,showBackground:true,backgroundStyle:{color:'rgba(0,0,0,0.02)'}
+    }]
+  });
+}
+
+/* ================================================================
+ *  Tab 2: 全链路节点分析
+ * ================================================================ */
+function initChainCharts() {
+  const TT = {trigger:'axis',backgroundColor:'#fff',borderColor:'#e2e5f0',textStyle:{color:'#1a1f36',fontSize:12},extraCssText:'box-shadow:0 4px 12px rgba(0,0,0,0.1);'};
+
+  /* ---- 一次上门 · 各节点耗时分布 ---- */
+  const segsOnce = ['建单→首次派单','首次派单→首次预约','首次预约→上门','上门→完工','完工→关单'];
+  const c1 = chartInit('chart-node-dist-once');
+  c1?.setOption({
+    tooltip:TT,
+    legend:{data:['均值','P50','P90'],textStyle:{color:TEXT_SEC,fontSize:11},top:5},
+    grid:{...GRID,top:40,bottom:55},
+    xAxis:{type:'category',data:segsOnce,axisLine:{lineStyle:{color:'#e2e5f0'}},axisLabel:{color:TEXT_SEC,fontSize:10,rotate:18,interval:0}},
+    yAxis:{type:'value',axisLabel:{color:TEXT_SEC,formatter:'{value}h',fontSize:11},splitLine:{lineStyle:{color:'#f0f1f5'}}},
+    series:[
+      {name:'均值',type:'bar',data:[2.3,18.2,15.8,1.8,3.2],barWidth:18,itemStyle:{color:COLORS.blue,borderRadius:[3,3,0,0]},label:{show:true,position:'top',formatter:p=>p.value+'h',fontSize:10,color:COLORS.blue}},
+      {name:'P50',type:'bar',data:[1.5,12.6,10.4,1.2,2.1],barWidth:18,itemStyle:{color:COLORS.green,borderRadius:[3,3,0,0]}},
+      {name:'P90',type:'bar',data:[6.8,48.5,42.6,4.2,8.6],barWidth:18,itemStyle:{color:COLORS.orange,borderRadius:[3,3,0,0]},label:{show:true,position:'top',formatter:p=>p.value+'h',fontSize:10,color:COLORS.orange}}
+    ]
+  });
+
+  /* ---- 二次上门 · 各节点耗时分布 ---- */
+  const segsTwice = ['建单→\n首次派单','首次派单→\n首次预约','首次预约→\n一次上门','一次上门→\n一次完工','一次完工→\n二次首约','二次首约→\n二次上门','二次上门→\n二次完工','二次完工→\n关单'];
+  const c2 = chartInit('chart-node-dist-twice');
+  c2?.setOption({
+    tooltip:TT,
+    legend:{data:['均值','P50','P90'],textStyle:{color:TEXT_SEC,fontSize:11},top:5},
+    grid:{top:40,right:20,bottom:65,left:50},
+    xAxis:{type:'category',data:segsTwice,axisLine:{lineStyle:{color:'#e2e5f0'}},axisLabel:{color:TEXT_SEC,fontSize:9,rotate:0,interval:0,lineHeight:13}},
+    yAxis:{type:'value',axisLabel:{color:TEXT_SEC,formatter:'{value}h',fontSize:11},splitLine:{lineStyle:{color:'#f0f1f5'}}},
+    series:[
+      {name:'均值',type:'bar',data:[2.3,18.2,15.8,1.8,22.5,14.6,2.1,4.8],barWidth:12,itemStyle:{color:COLORS.blue,borderRadius:[3,3,0,0]}},
+      {name:'P50',type:'bar',data:[1.5,12.6,10.4,1.2,16.8,10.2,1.6,3.2],barWidth:12,itemStyle:{color:COLORS.green,borderRadius:[3,3,0,0]}},
+      {name:'P90',type:'bar',data:[6.8,48.5,42.6,4.2,58.3,38.5,5.8,12.6],barWidth:12,itemStyle:{color:COLORS.orange,borderRadius:[3,3,0,0]},label:{show:true,position:'top',formatter:p=>p.value+'h',fontSize:9,color:COLORS.orange}}
+    ]
+  });
+
+  /* ---- 一次上门热力图 ---- */
+  const heatSvc = ['维修','安装','送装','检测','换货','退货'];
+  const heatSeg1 = ['建单→\n首次派单','首次派单→\n首次预约','首次预约→\n上门','上门→\n完工','完工→\n关单'];
+  const heatSeg1Short = ['建单→首次派单','首次派单→首次预约','首次预约→上门','上门→完工','完工→关单'];
+  const heatData1 = [
+    [0,0,2.1],[1,0,16.8],[2,0,15.2],[3,0,1.6],[4,0,2.8],
+    [0,1,2.5],[1,1,22.4],[2,1,20.1],[3,1,2.1],[4,1,3.6],
+    [0,2,1.8],[1,2,14.2],[2,2,12.8],[3,2,1.5],[4,2,2.4],
+    [0,3,3.2],[1,3,28.6],[2,3,25.1],[3,3,2.8],[4,3,4.5],
+    [0,4,4.1],[1,4,35.2],[2,4,32.6],[3,4,3.2],[4,4,5.8],
+    [0,5,2.8],[1,5,20.1],[2,5,18.4],[3,5,1.9],[4,5,3.1]
+  ];
+  const heatOpt = (id,segs,segsShort,data,vMax) => {
+    const c = chartInit(id);
+    c?.setOption({
+      tooltip:{backgroundColor:'#fff',borderColor:'#e2e5f0',textStyle:{color:'#1a1f36',fontSize:12},extraCssText:'box-shadow:0 4px 12px rgba(0,0,0,0.1);',formatter:p=>`${heatSvc[p.value[1]]} · ${segsShort[p.value[0]]}<br/>均值：<b>${p.value[2]}h</b>`},
+      grid:{top:10,right:70,bottom:55,left:60},
+      xAxis:{type:'category',data:segs,axisLine:{lineStyle:{color:'#e2e5f0'}},axisLabel:{color:TEXT_SEC,fontSize:9,interval:0,lineHeight:13}},
+      yAxis:{type:'category',data:heatSvc,axisLine:{lineStyle:{color:'#e2e5f0'}},axisLabel:{color:TEXT_SEC,fontSize:11}},
+      visualMap:{min:1,max:vMax,calculable:true,orient:'vertical',right:0,top:'center',itemHeight:120,inRange:{color:['#EFF6FF','#93C5FD','#3B82F6','#F59E0B','#EF4444']},textStyle:{color:TEXT_SEC,fontSize:9},text:[vMax+'h','0h']},
+      series:[{type:'heatmap',data:data,label:{show:true,formatter:p=>p.value[2]+'h',color:'#1a1f36',fontSize:10},itemStyle:{borderColor:'#fff',borderWidth:2,borderRadius:3},emphasis:{itemStyle:{shadowBlur:8,shadowColor:'rgba(0,0,0,0.3)'}}}]
+    });
+  };
+  heatOpt('chart-heatmap-once',heatSeg1,heatSeg1Short,heatData1,40);
+
+  /* ---- 二次上门热力图 ---- */
+  const heatSeg2 = ['建单→\n首次派单','派单→\n首次预约','预约→\n一次上门','一次上门→\n一次完工','一次完工→\n二次首约','二次首约→\n二次上门','二次上门→\n二次完工','二次完工→\n关单'];
+  const heatSeg2Short = ['建单→首次派单','派单→首次预约','预约→一次上门','一次上门→一次完工','一次完工→二次首约','二次首约→二次上门','二次上门→二次完工','二次完工→关单'];
+  const heatData2 = [
+    [0,0,2.1],[1,0,16.8],[2,0,15.2],[3,0,1.6],[4,0,24.2],[5,0,15.8],[6,0,2.2],[7,0,4.5],
+    [0,1,2.5],[1,1,22.4],[2,1,20.1],[3,1,2.1],[4,1,28.6],[5,1,18.2],[6,1,2.8],[7,1,5.2],
+    [0,2,1.8],[1,2,14.2],[2,2,12.8],[3,2,1.5],[4,2,20.5],[5,2,13.6],[6,2,1.9],[7,2,3.8],
+    [0,3,3.2],[1,3,28.6],[2,3,25.1],[3,3,2.8],[4,3,32.4],[5,3,22.1],[6,3,3.5],[7,3,6.8],
+    [0,4,4.1],[1,4,35.2],[2,4,32.6],[3,4,3.2],[4,4,38.5],[5,4,26.8],[6,4,4.2],[7,4,7.6],
+    [0,5,2.8],[1,5,20.1],[2,5,18.4],[3,5,1.9],[4,5,22.8],[5,5,16.2],[6,5,2.4],[7,5,4.2]
+  ];
+  heatOpt('chart-heatmap-twice',heatSeg2,heatSeg2Short,heatData2,40);
+}
+
+/* ================================================================
+ *  Tab 3: 异常监控
+ * ================================================================ */
+function initExceptionCharts() {
+  const TT = {trigger:'axis',backgroundColor:'#fff',borderColor:'#e2e5f0',textStyle:{color:'#1a1f36',fontSize:12},extraCssText:'box-shadow:0 4px 12px rgba(0,0,0,0.1);'};
+  const sparkOpt = (data, color) => ({
+    grid:{top:2,right:2,bottom:2,left:2},xAxis:{show:false,data:dates.slice(0,15)},yAxis:{show:false},
+    series:[{type:'line',data:data,smooth:true,symbol:'none',lineStyle:{width:1.5,color},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:color.replace(')',',0.15)')},{offset:1,color:'transparent'}])}}]
+  });
+
+  /* ---- 指标卡sparklines ---- */
+  chartInit('spark-reassign')?.setOption(sparkOpt(noisyTrend(44,4,15,50),'rgba(239,68,68'));
+  chartInit('spark-appoint')?.setOption(sparkOpt(noisyTrend(2.3,0.4,15,55),'rgba(59,130,246'));
+  chartInit('spark-multi')?.setOption(sparkOpt(noisyTrend(12.7,2,15,58),'rgba(245,158,11'));
+
+  /* ---- 双Y轴辅助 ---- */
+  const dualOpt = (lineData,barData,lineName,barName,lineColor,lineColorFade,barColor,barColorFade,lineUnit,barUnit) => ({
+    tooltip:TT,
+    legend:{data:[lineName,barName],textStyle:{color:TEXT_SEC,fontSize:11},top:5},
+    grid:{top:40,right:50,bottom:30,left:45},
+    xAxis:{type:'category',data:dates,axisLine:{lineStyle:{color:'#e2e5f0'}},axisLabel:{color:TEXT_SEC,fontSize:10}},
+    yAxis:[
+      {type:'value',axisLabel:{color:lineColor,formatter:'{value}'+lineUnit,fontSize:10},splitLine:{lineStyle:{color:'#f0f1f5'}}},
+      {type:'value',axisLabel:{color:barColor,formatter:'{value}'+barUnit,fontSize:10},splitLine:{show:false}}
+    ],
+    series:[
+      {name:lineName,type:'line',data:lineData,smooth:true,symbol:'none',lineStyle:{width:2,color:lineColor},itemStyle:{color:lineColor},areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:lineColorFade},{offset:1,color:'transparent'}])}},
+      {name:barName,type:'bar',yAxisIndex:1,data:barData,barWidth:8,itemStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:barColor},{offset:1,color:barColorFade}]),borderRadius:[3,3,0,0]}}
+    ]
+  });
+
+  /* ---- 改派趋势（改派率 + 单均改派次数） ---- */
+  chartInit('chart-reassign-trend')?.setOption(
+    dualOpt(noisyTrend(44.3,5,31,50),noisyTrend(1.8,0.4,31,53),'改派率','单均改派次数','#EF4444','rgba(239,68,68,0.08)','rgba(239,68,68,0.6)','rgba(239,68,68,0.15)','%','次')
+  );
+
+  /* ---- 预约趋势（单均预约次数 + 改约时长） ---- */
+  chartInit('chart-appoint-trend')?.setOption(
+    dualOpt(noisyTrend(2.3,0.4,31,55),noisyTrend(6.8,1.5,31,56),'单均预约次数','改约时长','#3B82F6','rgba(59,130,246,0.08)','rgba(59,130,246,0.6)','rgba(59,130,246,0.15)','次','h')
+  );
+
+  /* ---- 多次上门趋势（多次上门率 + 单均上门次数） ---- */
+  chartInit('chart-multi-trend')?.setOption(
+    dualOpt(noisyTrend(12.7,3,31,58),noisyTrend(2.1,0.3,31,59),'多次上门率','单均上门次数','#F59E0B','rgba(245,158,11,0.08)','rgba(245,158,11,0.6)','rgba(245,158,11,0.15)','%','次')
+  );
+
+  /* ---- 改派率Top10网点 ---- */
+  const sites = ['哈尔滨松北网点','长春朝阳网点','沈阳铁西网点','大连甘井子网点','呼和浩特网点','郑州金水网点','石家庄桥西网点','太原小店网点','兰州城关网点','西安雁塔网点'];
+  const siteRates = [72.4,68.1,65.3,61.8,58.2,55.6,52.1,48.9,46.3,44.8];
+  chartInit('chart-reassign-top')?.setOption({
+    tooltip:TT,
+    grid:{top:10,right:60,bottom:20,left:130},
+    xAxis:{type:'value',max:100,axisLabel:{color:TEXT_SEC,formatter:'{value}%',fontSize:11},splitLine:{lineStyle:{color:'#f0f1f5'}}},
+    yAxis:{type:'category',data:sites.reverse(),axisLabel:{color:TEXT_SEC,fontSize:11},axisLine:{lineStyle:{color:'#e2e5f0'}}},
+    series:[{
+      type:'bar',data:siteRates.reverse().map(v=>({
+        value:v,
+        itemStyle:{color:v>50?COLORS.red:v>40?COLORS.yellow:COLORS.blue},
+        label:{show:true,position:'right',formatter:v+'%',color:v>50?'#DC2626':v>40?'#B45309':'#2563EB',fontSize:11,fontWeight:600}
+      })),
+      barWidth:14,showBackground:true,backgroundStyle:{color:'rgba(0,0,0,0.02)'}
+    }]
+  });
+
+  /* ---- 均单改派次数分层柱状图 ---- */
+  chartInit('chart-reassign-layer')?.setOption({
+    tooltip:TT,
+    grid:{top:20,right:20,bottom:35,left:45},
+    xAxis:{type:'category',data:['0次\n(未改派)','1次','2次','3次','4次','≥5次'],axisLine:{lineStyle:{color:'#e2e5f0'}},axisLabel:{color:TEXT_SEC,fontSize:11,lineHeight:14}},
+    yAxis:{type:'value',axisLabel:{color:TEXT_SEC,formatter:'{value}%',fontSize:11},splitLine:{lineStyle:{color:'#f0f1f5'}}},
+    series:[{
+      type:'bar',data:[
+        {value:55.7,itemStyle:{color:'#3B82F6'}},
+        {value:22.8,itemStyle:{color:'#F59E0B'}},
+        {value:12.4,itemStyle:{color:'#FF6900'}},
+        {value:5.6,itemStyle:{color:'#EF4444'}},
+        {value:2.3,itemStyle:{color:'#DC2626'}},
+        {value:1.2,itemStyle:{color:'#991B1B'}}
+      ],barWidth:32,
+      label:{show:true,position:'top',formatter:p=>p.value+'%',fontSize:11,color:'#4a5568',fontWeight:600},
+      itemStyle:{borderRadius:[4,4,0,0]}
+    }]
+  });
+
+  /* ---- 异常明细表 ---- */
+  const excTypes = ['改派','多次预约','多次上门'];
+  const excTags = ['tag-red','tag-blue','tag-yellow'];
+  const svcTypes = ['维修','安装','送装','检测','换货','退货'];
+  const branchNames = ['北京分公司','上海分公司','广州分公司','成都分公司','武汉分公司','哈尔滨分公司'];
+  let html = '';
+  for(let i=0;i<10;i++){
+    const et = i%3;
+    const reassignN = et===0?Math.ceil(1+i*0.3):0;
+    const appointN = 1+Math.ceil(i*0.4);
+    const visitN = et===2?2:1;
+    html += `<tr>
+      <td class="num" style="color:var(--accent-blue);">AS2025070${100+i}</td>
+      <td>${svcTypes[i%6]}</td>
+      <td>${branchNames[i%6]}</td>
+      <td><span class="tag ${excTags[et]}">${excTypes[et]}</span></td>
+      <td class="num">${reassignN}</td>
+      <td class="num">${appointN}</td>
+      <td class="num">${visitN}</td>
+      <td class="num">${(24+i*8.3).toFixed(1)}h</td>
+    </tr>`;
+  }
+  document.getElementById('exception-table-body').innerHTML = html;
+}
+
+/* ================================================================
+ *  Tab 4: 数据探索
+ * ================================================================ */
+
+/* ---- 13列聚合表头 ---- */
+const aggCols = ['关单量','首约完工\n及时率','服务单均\n时长(h)','预约\n及时率','签到\n及时率','完工\n及时率','改派率','改派\n时长(h)','均单改派\n次数','单均预约\n次数','改约\n时长(h)','多次\n上门率','单均上门\n次数'];
+
+function buildAggTh(thId, dimName) {
+  let h = `<th style="cursor:pointer;white-space:nowrap;">${dimName}</th>`;
+  aggCols.forEach(c=>{ h += `<th style="cursor:pointer;white-space:nowrap;">${c.replace(/\n/g,'<br>')}</th>`; });
+  document.getElementById(thId).innerHTML = h;
+}
+
+function rateColor(v) { return v>=75?'#059669':v>=60?'#B45309':'#DC2626'; }
+
+function renderAggTable(tbId, data) {
+  let h = '';
+  data.forEach(r => {
+    h += `<tr>
+      <td style="font-weight:600;white-space:nowrap;">${r[0]}</td>
+      <td class="num">${r[1]}</td>
+      <td class="num" style="color:${rateColor(r[2])};font-weight:600;">${r[2]}%</td>
+      <td class="num">${r[3]}</td>
+      <td class="num" style="color:${rateColor(r[4])};">${r[4]}%</td>
+      <td class="num" style="color:${rateColor(r[5])};">${r[5]}%</td>
+      <td class="num" style="color:${rateColor(r[6])};">${r[6]}%</td>
+      <td class="num" style="color:${r[7]>50?'#DC2626':''}">${r[7]}%</td>
+      <td class="num">${r[8]}</td>
+      <td class="num">${r[9]}</td>
+      <td class="num">${r[10]}</td>
+      <td class="num">${r[11]}</td>
+      <td class="num">${r[12]}%</td>
+      <td class="num">${r[13]}</td>
+    </tr>`;
+  });
+  document.getElementById(tbId).innerHTML = h;
+}
+
+/* ---- Mock数据 ---- */
+// [name, 关单量, 首约及时率, 单均时长, 预约及时率, 签到及时率, 完工及时率, 改派率, 改派时长, 均单改派次数, 单均预约次数, 改约时长, 多次上门率, 单均上门次数]
+const branchData = [
+  ['北京分公司',128,78.2,42.1,82.5,88.6,85.3,38.5,16.2,1.6,2.1,5.8,10.2,1.8],
+  ['上海分公司',115,75.1,44.8,80.2,86.1,82.6,40.2,17.5,1.7,2.2,6.2,11.5,1.9],
+  ['广州分公司',98,71.8,47.3,77.8,84.2,78.4,42.8,18.8,1.8,2.3,6.8,12.8,2.0],
+  ['深圳分公司',86,70.5,48.6,76.5,83.1,77.1,43.1,19.2,1.9,2.4,7.1,13.2,2.0],
+  ['成都分公司',92,73.6,46.2,79.1,85.5,80.2,41.5,17.8,1.7,2.2,6.5,12.1,1.9],
+  ['武汉分公司',78,68.9,49.8,74.2,81.8,74.8,44.6,20.1,2.0,2.5,7.5,14.5,2.1],
+  ['杭州分公司',71,65.2,51.3,71.8,79.5,72.1,46.2,21.5,2.1,2.6,8.0,15.8,2.2],
+  ['南京分公司',65,58.4,54.8,66.5,75.2,68.5,48.5,23.2,2.3,2.8,8.6,16.2,2.3],
+  ['哈尔滨分公司',58,22.2,68.2,38.6,52.1,42.8,58.3,32.5,3.2,3.5,12.8,22.1,2.8],
+  ['京东渠道',58,80.3,35.2,85.2,90.5,88.6,32.1,12.8,1.4,1.8,4.5,8.5,1.6],
+];
+
+const orgData = [
+  ['朝阳维修中心','北京分公司',45,82.1,38.5,85.2,90.1,87.5,35.2,14.5,1.5,1.9,5.2,8.8,1.7],
+  ['浦东服务站','上海分公司',38,76.8,43.2,81.5,87.2,83.8,39.8,16.8,1.6,2.1,5.8,10.5,1.8],
+  ['天河网点','广州分公司',32,73.5,46.1,78.2,84.8,80.2,41.5,18.2,1.8,2.3,6.5,11.8,1.9],
+  ['锦江服务站','成都分公司',28,75.2,44.8,80.5,86.5,82.1,40.2,17.2,1.7,2.2,6.2,11.2,1.9],
+  ['江汉网点','武汉分公司',25,66.8,50.5,72.5,80.2,73.5,45.8,21.2,2.1,2.6,7.8,15.2,2.2],
+  ['松北服务站','哈尔滨分公司',22,18.5,72.5,35.2,48.6,38.5,62.5,35.8,3.5,3.8,14.2,24.5,3.0],
+  ['西湖网点','杭州分公司',24,68.2,49.8,73.8,81.5,75.2,44.5,20.5,2.0,2.5,7.5,14.8,2.1],
+  ['鼓楼服务站','南京分公司',21,60.5,53.2,68.2,76.8,70.5,47.2,22.5,2.2,2.7,8.2,15.5,2.2],
+  ['南山网点','深圳分公司',30,72.8,46.8,78.5,85.2,79.8,42.2,18.5,1.8,2.3,6.8,12.5,2.0],
+  ['武侯服务站','成都分公司',26,71.5,47.5,77.2,84.1,78.5,43.5,19.5,1.9,2.4,7.2,13.5,2.0],
+];
+
+const partnerData = [
+  ['自营团队',285,78.5,40.2,83.5,89.2,86.1,36.2,14.8,1.5,1.9,5.2,9.2,1.7],
+  ['京东服务',168,80.3,35.2,85.2,90.5,88.6,32.1,12.8,1.4,1.8,4.5,8.5,1.6],
+  ['日日顺',142,68.5,50.8,73.2,80.5,74.2,46.8,22.5,2.2,2.6,8.2,16.5,2.2],
+  ['达达快送',98,65.2,52.5,70.8,78.2,71.5,48.5,24.2,2.3,2.8,8.8,17.2,2.3],
+  ['第三方A',86,62.8,54.2,68.5,76.5,69.8,50.2,25.8,2.4,2.9,9.2,18.5,2.4],
+  ['第三方B',70,58.5,58.6,64.2,72.8,65.2,54.5,28.5,2.6,3.1,10.5,20.2,2.5],
+];
+
+function initExploreData() {
+  /* ---- 分公司粒度 ---- */
+  buildAggTh('th-branch','分公司');
+  renderAggTable('tb-branch', branchData);
+
+  /* ---- 机构粒度（多一列：所属分公司） ---- */
+  let orgTh = '<th style="white-space:nowrap;">机构名称</th><th style="white-space:nowrap;">所属分公司</th>';
+  aggCols.forEach(c=>{ orgTh += `<th style="white-space:nowrap;">${c.replace(/\n/g,'<br>')}</th>`; });
+  document.getElementById('th-org').innerHTML = orgTh;
+  let orgHtml = '';
+  orgData.forEach(r => {
+    orgHtml += `<tr><td style="font-weight:600;white-space:nowrap;">${r[0]}</td><td style="white-space:nowrap;">${r[1]}</td>`;
+    for(let i=2;i<r.length;i++){
+      const v=r[i];
+      let style='class="num"';
+      if(i===3) style=`class="num" style="color:${rateColor(v)};font-weight:600;"`;
+      if(i>=5&&i<=7) style=`class="num" style="color:${rateColor(v)};"`;
+      if(i===8&&v>50) style='class="num" style="color:#DC2626;"';
+      const suffix = [3,5,6,7,8,13].includes(i)?'%':'';
+      orgHtml += `<td ${style}>${v}${suffix}</td>`;
+    }
+    orgHtml += '</tr>';
+  });
+  document.getElementById('tb-org').innerHTML = orgHtml;
+
+  /* ---- 合作商粒度 ---- */
+  buildAggTh('th-partner','合作商');
+  renderAggTable('tb-partner', partnerData);
+
+  /* ---- 工单明细 ---- */
+  const detailCols = ['工单号','服务类型','三级品类','分公司','机构名称','合作商','工程师','建单来源',
+    '建单时间','派单时间','首次预约时间','签到时间','上门时间','完工时间','关单时间',
+    '总耗时(h)','首约完工<br>及时','预约<br>及时','签到<br>及时','完工<br>及时',
+    '是否改派','改派次数','改派时长(h)','预约次数','改约时长(h)',
+    '上门次数','是否多次<br>上门','是否缺料','是否特批','服务单状态'];
+  document.getElementById('th-detail').innerHTML = detailCols.map(c=>`<th style="white-space:nowrap;">${c}</th>`).join('');
+
+  const svc=['维修','安装','送装','检测','换货','退货'];
+  const cat=['空调到家','冰箱','洗衣机','电视','小家电','净水器'];
+  const br=['北京分公司','上海分公司','广州分公司','成都分公司','武汉分公司','杭州分公司','南京分公司','哈尔滨分公司','深圳分公司','成都分公司'];
+  const org=['朝阳维修中心','浦东服务站','天河网点','锦江服务站','江汉网点','西湖网点','鼓楼服务站','松北服务站','南山网点','武侯服务站'];
+  const ptr=['自营团队','京东服务','日日顺','达达快送','自营团队','第三方A'];
+  const eng=['张伟','李明','王强','赵阳','刘洋','陈鹏','周磊','吴涛','黄勇','郑斌'];
+  const src=['京东','小米商城','天猫','400热线','线下门店','京东'];
+  const sts=['业务完成','业务完成','待关单','业务完成','取消完成','业务完成','待上门','业务完成','服务中','业务完成'];
+  const stsTags=['tag-green','tag-green','tag-orange','tag-green','tag-red','tag-green','tag-yellow','tag-green','tag-blue','tag-green'];
+
+  let dh='';
+  for(let i=0;i<10;i++){
+    const d=i*3+1, ds=String(d).padStart(2,'0'), d2=String(Math.min(d+1,31)).padStart(2,'0');
+    const isReassign=i%3===0, isMulti=i%5===0, isLack=i%7===0, isSpec=i%9===0;
+    const reassignN=isReassign?Math.ceil(1+i*0.3):0;
+    const appointN=1+Math.ceil(i*0.4);
+    const visitN=isMulti?2:1;
+    const hours=(28+i*6.5).toFixed(1);
+    const tly1=i%4!==3?'是':'否', tly2=i%3!==2?'是':'否', tly3=i%5!==4?'是':'否', tly4=i%4!==3?'是':'否';
+    dh+=`<tr>
+      <td class="num" style="color:var(--accent-blue);white-space:nowrap;">AS2025070${100+i}</td>
+      <td>${svc[i%6]}</td><td>${cat[i%6]}</td><td style="white-space:nowrap;">${br[i]}</td><td style="white-space:nowrap;">${org[i]}</td>
+      <td>${ptr[i%6]}</td><td>${eng[i]}</td><td>${src[i%6]}</td>
+      <td class="num">07-${ds} 09:00</td><td class="num">07-${ds} 11:20</td><td class="num">07-${ds} 14:35</td>
+      <td class="num">07-${d2} 08:15</td><td class="num">07-${d2} 09:00</td><td class="num">07-${d2} 10:48</td><td class="num">07-${d2} 14:00</td>
+      <td class="num" style="font-weight:600;">${hours}</td>
+      <td><span class="tag ${tly1==='是'?'tag-green':'tag-red'}">${tly1}</span></td>
+      <td><span class="tag ${tly2==='是'?'tag-green':'tag-red'}">${tly2}</span></td>
+      <td><span class="tag ${tly3==='是'?'tag-green':'tag-red'}">${tly3}</span></td>
+      <td><span class="tag ${tly4==='是'?'tag-green':'tag-red'}">${tly4}</span></td>
+      <td><span class="tag ${isReassign?'tag-red':'tag-green'}">${isReassign?'是':'否'}</span></td>
+      <td class="num">${reassignN}</td><td class="num">${isReassign?(12+i*2.1).toFixed(1):'-'}</td>
+      <td class="num">${appointN}</td><td class="num">${appointN>1?(3.2+i*0.8).toFixed(1):'-'}</td>
+      <td class="num">${visitN}</td>
+      <td><span class="tag ${isMulti?'tag-red':'tag-green'}">${isMulti?'是':'否'}</span></td>
+      <td><span class="tag ${isLack?'tag-yellow':'tag-green'}">${isLack?'是':'否'}</span></td>
+      <td><span class="tag ${isSpec?'tag-yellow':'tag-green'}">${isSpec?'是':'否'}</span></td>
+      <td><span class="tag ${stsTags[i]}">${sts[i]}</span></td>
+    </tr>`;
+  }
+  document.getElementById('tb-detail').innerHTML = dh;
+}
+
+/* ================================================================
+ *  初始化 & 响应式
+ * ================================================================ */
+window.addEventListener('load', () => {
+  initOverviewCharts();
+});
+
+window.addEventListener('resize', () => {
+  document.querySelectorAll('[id^="chart-"],[id^="spark"]').forEach(el => {
+    const inst = echarts.getInstanceByDom(el);
+    inst?.resize();
+  });
+});
+</script>
+
+</body>
+</html>
